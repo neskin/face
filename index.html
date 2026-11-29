@@ -338,7 +338,7 @@ function draw(dt,now){
   var Up=Math.min(GW/2.9,GH/1.5), gx=GW/2, gy=Math.round(GH*0.46), lwP=Math.max(1.7,Up*0.072);
 
   /* face, moved in whole pixels */
-  var bobP=Math.round(Math.sin(t*(1.3+e*8))*(0.7+e*0.9)+(c>0.5?(Math.random()-0.5)*1.6:0));
+  var bobP=0;
   c2.save();
   c2.translate(gx+Math.round(-lat*Up*0.1), gy+bobP-Math.round(jolt*3)+Math.round(sleepy*1.5));
   c2.rotate(lat*0.15+sleepy*0.05);
@@ -368,7 +368,7 @@ function draw(dt,now){
     }
   }
   /* sparkles */
-  if(joy>0.4){
+  if(false){
     var sp=[[-0.78,-0.5,0],[0.82,-0.42,2],[-0.2,-0.58,4]];
     for(var z=0;z<sp.length;z++){
       if(Math.sin(t*6+sp[z][2])>-0.2){
@@ -380,7 +380,7 @@ function draw(dt,now){
   /* sweat drops */
   var sweat=clamp(stress+c*0.9,0,1);
   if(sweat>0.4){
-    var dy=Math.floor(((t*1.4)%1)*4), wx=Math.round(Up*0.8), wy=Math.round(-Up*0.55)+dy;
+    var dy=0, wx=Math.round(Up*0.8), wy=Math.round(-Up*0.55)+dy;
     c2.fillRect(wx,wy,1,1); c2.fillRect(wx-1,wy+1,3,2);
     c2.fillRect(wx+4,wy+2,1,1); c2.fillRect(wx+3,wy+3,3,2);
   }
@@ -390,7 +390,7 @@ function draw(dt,now){
   if(sleepy>0.5){
     c2.lineWidth=1.25;
     for(var n=0;n<3;n++){
-      var ph=((t/2.8)+n/3)%1, r=1.5+ph*2, zx=Math.round(gx+Up*(0.75+ph*0.3)), zy=Math.round(gy-Up*(0.42+ph*0.28));
+      var ph=n/3, r=1.5+ph*2, zx=Math.round(gx+Up*(0.75+ph*0.3)), zy=Math.round(gy-Up*(0.42+ph*0.28));
       if(ph<0.85){ c2.beginPath(); c2.moveTo(zx-r,zy-r); c2.lineTo(zx+r,zy-r); c2.lineTo(zx-r,zy+r); c2.lineTo(zx+r,zy+r); c2.stroke(); }
     }
   }
@@ -401,13 +401,11 @@ function draw(dt,now){
   var aT=ss(0.25,0.5,Math.abs(lat)), sd=lat>0?1:-1;
   if(aT>0.5){
     c2.lineWidth=1.5;
-    var step=Math.floor(t*7)%3;
-    for(n=0;n<3;n++){
-      if(n===step) continue;
+    for(n=0;n<2;n++){
       var xc=sd>0?GW-11+n*4:10-n*4;
       c2.beginPath(); c2.moveTo(xc-sd*1.5,gy-3); c2.lineTo(xc+sd*1.5,gy); c2.lineTo(xc-sd*1.5,gy+3); c2.stroke();
     }
-  }else if(e>0.12){                             /* speed dashes at the edges */
+  }else if(false){
     for(var d=0;d<ND;d++){
       var pd=dashes[d];
       pd.x+=dt*(0.3+e*2.4);
