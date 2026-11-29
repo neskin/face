@@ -5,25 +5,28 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
 <title>Road Face</title>
 <style>
-  html,body{margin:0;height:100%;overflow:hidden;background:#0b1026;color:#fff;
-    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  html,body{margin:0;height:100%;overflow:hidden;background:#06070c;color:#fff;
+    font-family:"Helvetica Neue",Helvetica,Arial,system-ui,sans-serif;
     -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
   canvas{position:fixed;left:0;top:0;width:100%;height:100%;display:block}
-  #status{position:fixed;left:20px;top:16px;font-size:15px;opacity:.75;letter-spacing:.02em}
-  #speed{position:fixed;left:24px;bottom:18px;line-height:1}
-  #spv{font-size:64px;font-weight:700;font-variant-numeric:tabular-nums}
-  #spu{font-size:20px;opacity:.75;margin-left:8px}
-  #btns{position:fixed;right:20px;bottom:20px;display:flex;gap:10px}
-  button{font:inherit;font-size:17px;color:#fff;background:rgba(255,255,255,.14);
-    border:1px solid rgba(255,255,255,.3);border-radius:999px;padding:12px 22px;cursor:pointer}
-  button.on{background:#fff;color:#0b1026}
+  #status{position:fixed;left:24px;top:18px;font-size:13px;opacity:.45;letter-spacing:.14em;text-transform:uppercase}
+  #speed{position:fixed;left:26px;bottom:20px;line-height:1}
+  #spv{font-size:76px;font-weight:200;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+  #spu{font-size:14px;opacity:.5;margin-left:10px;letter-spacing:.2em;text-transform:uppercase}
+  #mood{position:fixed;left:0;right:0;bottom:34px;text-align:center;font-size:17px;letter-spacing:.42em;
+    text-transform:lowercase;opacity:.6;pointer-events:none}
+  #btns{position:fixed;right:22px;bottom:24px;display:flex;gap:10px}
+  button{font:inherit;font-size:13px;letter-spacing:.18em;text-transform:uppercase;color:#fff;background:transparent;
+    border:1px solid rgba(255,255,255,.28);border-radius:999px;padding:13px 22px;cursor:pointer}
+  button.on{background:#fff;color:#06070c;border-color:#fff}
   #start{position:fixed;left:0;top:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center;
-    background:rgba(8,12,32,.82)}
-  #start .card{text-align:center;max-width:460px;padding:24px}
-  #start h1{font-size:40px;margin:0 0 10px}
-  #start p{font-size:17px;line-height:1.45;opacity:.85;margin:0 0 22px}
-  #start button{display:block;width:100%;margin:10px 0;padding:16px;font-size:19px}
-  #start button.primary{background:#ffd23f;color:#1b1400;border-color:#ffd23f;font-weight:700}
+    background:rgba(6,7,12,.86)}
+  #start .card{text-align:center;max-width:440px;padding:24px}
+  #start .kao{font-size:15px;letter-spacing:.5em;opacity:.5;text-transform:uppercase;margin-bottom:14px}
+  #start h1{font-size:44px;font-weight:200;letter-spacing:.06em;margin:0 0 14px}
+  #start p{font-size:16px;line-height:1.5;opacity:.7;margin:0 0 26px}
+  #start button{display:block;width:100%;margin:12px 0;padding:18px;font-size:14px}
+  #start button.primary{background:#9ff5e4;color:#06070c;border-color:#9ff5e4;font-weight:600}
   .hide{display:none!important}
 </style>
 </head>
@@ -31,12 +34,14 @@
 <canvas id="c"></canvas>
 <div id="status"></div>
 <div id="speed"><span id="spv">0</span><span id="spu">mph</span></div>
+<div id="mood"></div>
 <div id="btns">
   <button id="bDemo">Demo</button>
   <button id="bUnit">mph</button>
 </div>
 <div id="start">
   <div class="card">
+    <div class="kao">kao &middot; face</div>
     <h1>Road Face</h1>
     <p>A face that reacts to how fast you are going and how hard you turn. It reads GPS from the browser, so tap Allow when asked for location.</p>
     <button id="bGo" class="primary">Start with GPS</button>
@@ -50,7 +55,7 @@
 var cv=document.getElementById('c'), ctx=cv.getContext('2d');
 var elStatus=document.getElementById('status'), elV=document.getElementById('spv'),
     elU=document.getElementById('spu'), bDemo=document.getElementById('bDemo'),
-    bUnit=document.getElementById('bUnit'), elStart=document.getElementById('start');
+    bUnit=document.getElementById('bUnit'), elStart=document.getElementById('start'), elMood=document.getElementById('mood');
 var W=0,H=0,DPR=1;
 
 function resize(){
@@ -175,12 +180,55 @@ try{
   }
 }catch(e){}
 
-/* ---------- face animation state ---------- */
-var stopped=0, blinkIn=3, blink=0, smile=0.5, openM=0, shownV=-1;
-var parts=[], NP=90, i;
-for(i=0;i<NP;i++) parts.push({a:Math.random()*Math.PI*2, r:Math.random(), l:0.04+Math.random()*0.08});
+/* ---------- kaomoji face ---------- */
+var stopped=0, blinkIn=3, blink=0, shownV=-1, shownMood='';
+var idleIn=6, idleT=0, idleDur=2.4, idleType=0;   // little random faces so it feels alive
+var dashes=[], ND=34, i;
+for(i=0;i<ND;i++) dashes.push({x:Math.random(), y:Math.random()*1.7-0.85, s:i%2?1:-1});
 
 function ease(o,k,target,tau,dt){ o[k]+=(target-o[k])*(1-Math.exp(-dt/tau)); }
+
+/* every expression is a polyline with the same point count, so they can morph into each other */
+function circ(r,cx0,cy0,n){var p=[],j,a;for(j=0;j<n;j++){a=Math.PI+j/(n-1)*Math.PI*2;p.push([cx0+Math.cos(a)*r,cy0+Math.sin(a)*r]);}return p;}
+function fx(n,x0,x1,f){var p=[],j,x;for(j=0;j<n;j++){x=lerp(x0,x1,j/(n-1));p.push([x,f(x)]);}return p;}
+function seg(v,per){var p=[],a,b,t;for(a=0;a<v.length-1;a++){for(b=0;b<per;b++){t=b/per;p.push([lerp(v[a][0],v[a+1][0],t),lerp(v[a][1],v[a+1][1],t)]);}}p.push(v[v.length-1]);return p;}
+function blend(list){
+  var n=list[0][0].length,out=[],tot=0,j,q,x,y;
+  for(q=0;q<list.length;q++) tot+=list[q][1];
+  if(tot<=0) tot=1;
+  for(j=0;j<n;j++){x=0;y=0;for(q=0;q<list.length;q++){x+=list[q][0][j][0]*list[q][1];y+=list[q][0][j][1]*list[q][1];}out.push([x/tot,y/tot]);}
+  return out;
+}
+var EYE={                                   /* left eye; the right one is mirrored */
+  dot: circ(0.03,0,0,17),                                     /* ・ */
+  arc: fx(17,-0.13,0.13,function(x){return -0.085+0.14*(x/0.13)*(x/0.13);}),   /* ^ */
+  gt:  seg([[-0.11,-0.11],[0.09,0],[-0.11,0.11]],8),          /* > */
+  ring:circ(0.135,0,0,17),                                    /* ◎ */
+  flat:fx(17,-0.12,0.12,function(){return 0.02;})             /* - */
+};
+var MOUTH={
+  omega:fx(25,-0.17,0.17,function(x){return 0.075*Math.abs(Math.sin(Math.PI*x/0.17));}),  /* ω */
+  smile:fx(25,-0.17,0.17,function(x){return 0.09*(1-(x/0.17)*(x/0.17));}),                /* ‿ */
+  tri:  seg([[-0.21,-0.04],[0.21,-0.04],[0,0.21],[-0.21,-0.04]],8),                       /* ▽ */
+  o:    circ(0.115,0,0.07,25),                                                           /* o */
+  wavy: fx(25,-0.21,0.21,function(x){return 0.035*Math.sin(x/0.21*Math.PI*3)+0.03;})      /* ﹏ */
+};
+
+function glow(build,w,col,a){
+  if(a<=0.01) return;
+  ctx.strokeStyle=col;
+  ctx.globalAlpha=a*0.09; ctx.lineWidth=w*4.2; build(); ctx.stroke();
+  ctx.globalAlpha=a*0.2;  ctx.lineWidth=w*2.2; build(); ctx.stroke();
+  ctx.globalAlpha=a;      ctx.lineWidth=w;     build(); ctx.stroke();
+  ctx.globalAlpha=1;
+}
+function poly(pts,ox,oy,sx,sy,U){
+  ctx.beginPath();
+  for(var j=0;j<pts.length;j++){
+    var x=ox+pts[j][0]*sx*U, y=oy+pts[j][1]*sy*U;
+    if(j) ctx.lineTo(x,y); else ctx.moveTo(x,y);
+  }
+}
 
 function draw(dt,now){
   var e=clamp(cur.v/34,0,1);                 // 0..1, tops out around 76 mph
@@ -188,146 +236,153 @@ function draw(dt,now){
   var brake=clamp(-cur.lon/0.3,0,1);
   var accel=clamp(cur.lon/0.3,0,1);
   var sleepy=ss(8,18,stopped);
-  var cx=W/2, cy=H*0.47, R=Math.min(W,H)*0.33;
+  var stress=Math.max(brake,ss(0.6,1,Math.abs(lat)));
+  var U=Math.min(W/3.7,H/2.35), cx=W/2, cy=H*0.46, lw=U*0.042;
+  var t=now/1000;
+
+  /* mood bands */
+  var a=ss(0.02,0.15,e), b=ss(0.45,0.6,e), c=ss(0.8,0.93,e);
+  var k=(1-stress)*(1-sleepy);
+  var wDot=(1-a)*k, wArc=a*(1-b)*k, wRing=c*k, wGt=(b*(1-c)*(1-stress)+stress)*(1-sleepy), wFlat=sleepy;
+  var m1=ss(0.1,0.25,e), m2=ss(0.35,0.5,e);
+  var mOm=(1-m1)*k+sleepy, mSm=m1*(1-m2)*k, mTri=m2*(1-c)*k, mO=c*k, mWv=stress*(1-sleepy);
+  var joy=b*(1-c)*(1-stress)*(1-sleepy);
+
+  /* random idle faces: 0 wink, 1 look around, 2 happy squint */
+  var prog=idleT>0?1-idleT/idleDur:0;
+  var ie=(idleT>0?Math.sin(Math.PI*prog):0)*(1-stress)*(1-sleepy);
+  var lookX=(idleType===1&&idleT>0)?Math.sin(prog*Math.PI*2)*0.2*(1-stress)*(1-sleepy):0;
+  var sqL=idleType===2?ie:0, sqR=(idleType===0||idleType===2)?ie:0, grin=idleType!==1?ie*0.85:0;
+  mOm*=1-grin; mTri*=1-grin; mO*=1-grin; mWv*=1-grin; mSm=mSm*(1-grin)+grin;
+
+  /* colour: mint when calm, through violet to hot pink when fast, red under stress */
+  var hue=lerp(168,325,e); hue=lerp(hue,372,stress*0.9)%360;
+  var col='hsl('+hue.toFixed(0)+','+lerp(88,45,sleepy).toFixed(0)+'%,'+lerp(78,62,sleepy).toFixed(0)+'%)';
+  var pink='hsl(345,95%,72%)';
 
   /* background */
-  var hue=lerp(222,338,e*e*0.9+Math.abs(lat)*0.1);
-  var g=ctx.createRadialGradient(cx,cy,R*0.3,cx,cy,Math.max(W,H)*0.8);
-  g.addColorStop(0,'hsl('+hue+',70%,'+lerp(24,34,e)+'%)');
-  g.addColorStop(1,'hsl('+(hue-18)+',75%,8%)');
+  ctx.fillStyle='#06070c'; ctx.fillRect(0,0,W,H);
+  var g=ctx.createRadialGradient(cx,cy,U*0.2,cx,cy,U*2.6);
+  g.addColorStop(0,'hsla('+hue.toFixed(0)+',90%,60%,'+(0.10+0.10*e)+')');
+  g.addColorStop(1,'hsla('+hue.toFixed(0)+',90%,60%,0)');
   ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
 
-  /* speed lines: fly outward from a vanishing point that slides opposite the turn */
-  var vx=cx-lat*W*0.22, vy=cy, maxR=Math.sqrt(W*W+H*H)*0.6;
-  ctx.lineCap='round';
-  for(var k=0;k<NP;k++){
-    var p=parts[k];
-    p.r+=dt*(0.05+e*1.6)*(0.25+p.r*1.4);
-    if(p.r>1){ p.r=0.02+Math.random()*0.1; p.a=Math.random()*Math.PI*2; }
-    var r0=p.r*maxR, r1=r0+p.l*maxR*(0.2+e*1.6)*p.r;
-    ctx.strokeStyle='rgba(255,255,255,'+(0.04+e*0.4)*p.r+')';
-    ctx.lineWidth=1+3*p.r*e;
-    ctx.beginPath();
-    ctx.moveTo(vx+Math.cos(p.a)*r0, vy+Math.sin(p.a)*r0);
-    ctx.lineTo(vx+Math.cos(p.a)*r1, vy+Math.sin(p.a)*r1);
-    ctx.stroke();
+  ctx.lineCap='round'; ctx.lineJoin='round';
+
+  /* speed dashes streaming away on both sides */
+  ctx.strokeStyle=col;
+  for(var d=0;d<ND;d++){
+    var p=dashes[d];
+    p.x+=dt*(0.12+e*2.4);
+    if(p.x>1){ p.x=0; p.y=Math.random()*1.7-0.85; }
+    var al=(0.02+e*0.55)*Math.sin(Math.PI*p.x);
+    if(al<0.02) continue;
+    var x0=cx+p.s*(1.8*U+p.x*(W/2-1.4*U)), len=U*(0.06+e*0.55)*(0.4+p.x);
+    var yy=cy+p.y*U*1.05+lat*p.x*U*0.5*p.s;
+    ctx.globalAlpha=al; ctx.lineWidth=lw*(0.35+0.4*p.x);
+    ctx.beginPath(); ctx.moveTo(x0,yy); ctx.lineTo(x0+p.s*len,yy+lat*len*0.25*p.s); ctx.stroke();
   }
+  ctx.globalAlpha=1;
 
   /* head pose */
-  var shake=e>0.8?(e-0.8)*5:0;
-  var bob=Math.sin(now/1000*(1.2+e*9))*R*(0.012+0.02*e) + (Math.random()-0.5)*shake*R*0.02;
-  var breathe=sleepy*Math.sin(now/1000*1.3)*0.02;
+  var shake=c*(Math.random()-0.5)*U*0.025;
+  var bob=Math.sin(t*(1.3+e*8))*U*(0.014+0.018*e)+shake;
+  var breathe=sleepy*Math.sin(t*1.3)*0.025;
   ctx.save();
-  ctx.translate(cx-lat*R*0.3, cy+bob+sleepy*R*0.05);
-  ctx.rotate(lat*0.33 + sleepy*0.12);
-  var sc=1+brake*0.09-accel*0.06+breathe;
-  ctx.scale(sc*(1+accel*0.04), sc*(1-accel*0.04));
+  ctx.translate(cx-lat*U*0.16, cy+bob+sleepy*U*0.05);
+  ctx.rotate(lat*0.2+sleepy*0.07);
+  var sc=1+brake*0.07-accel*0.05+breathe;
+  ctx.scale(sc,sc);
 
-  /* head */
-  ctx.shadowColor='rgba(0,0,0,.45)'; ctx.shadowBlur=R*0.25; ctx.shadowOffsetY=R*0.08;
-  var hg=ctx.createRadialGradient(-R*0.3,-R*0.35,R*0.1,0,0,R);
-  var fh=lerp(48,22,e*e);
-  hg.addColorStop(0,'hsl('+fh+',100%,68%)');
-  hg.addColorStop(1,'hsl('+(fh-6)+',95%,52%)');
-  ctx.fillStyle=hg;
-  ctx.beginPath(); ctx.arc(0,0,R,0,Math.PI*2); ctx.fill();
-  ctx.shadowColor='transparent'; ctx.shadowBlur=0; ctx.shadowOffsetY=0;
+  /* ( ) */
+  var px=U*(1.02+0.07*c-0.05*brake), ph=U*0.82, pb=U*0.44;
+  glow(function(){ctx.beginPath();ctx.moveTo(-px,-ph);ctx.quadraticCurveTo(-px-pb,0,-px,ph);},lw,col,1);
+  glow(function(){ctx.beginPath();ctx.moveTo( px,-ph);ctx.quadraticCurveTo( px+pb,0, px,ph);},lw,col,1);
 
-  /* cheeks */
-  ctx.fillStyle='rgba(255,90,90,'+(0.18+0.3*e)+')';
-  ctx.beginPath(); ctx.ellipse(-R*0.6,R*0.2,R*0.15,R*0.1,0,0,Math.PI*2); ctx.fill();
-  ctx.beginPath(); ctx.ellipse( R*0.6,R*0.2,R*0.15,R*0.1,0,0,Math.PI*2); ctx.fill();
+  /* ヽ ノ arms go up when it is having fun */
+  if(joy>0.02){
+    var wv=Math.sin(t*9)*0.07*U;
+    glow(function(){ctx.beginPath();ctx.moveTo(-px-U*0.3,-U*0.2);ctx.lineTo(-px-U*0.55,-U*0.62+wv);},lw,col,joy);
+    glow(function(){ctx.beginPath();ctx.moveTo( px+U*0.3,-U*0.2);ctx.lineTo( px+U*0.55,-U*0.62-wv);},lw,col,joy);
+  }
 
-  /* eyes */
-  var open=lerp(0.72,1.15,e);
-  open=lerp(open,0.45,brake);                 // squint under braking
-  open=lerp(open,0.0,sleepy);                 // doze off when parked
-  open*=(1-blink);
-  var ex=R*0.36, ey=-R*0.16, erx=R*0.19, ery=R*0.25*open;
-  var px=lat*erx*0.5, py=-e*ery*0.12+sleepy*ery*0.3, pr=R*lerp(0.095,0.075,e);
+  /* features slide toward the turn, like the face is looking that way */
+  var fxo=(lat*0.2+lookX)*U, ex=U*0.44, ey=-U*0.13;
+  var eye=blend([[EYE.dot,wDot*(1-sqL)],[EYE.arc,wArc*(1-sqL)+sqL],[EYE.gt,wGt*(1-sqL)],[EYE.ring,wRing*(1-sqL)],[EYE.flat,wFlat*(1-sqL)]]);
+  var eyeR=blend([[EYE.dot,wDot*(1-sqR)],[EYE.arc,wArc*(1-sqR)+sqR],[EYE.gt,wGt*(1-sqR)],[EYE.ring,wRing*(1-sqR)],[EYE.flat,wFlat*(1-sqR)]]);
+  var esy=1-blink*(wDot+wRing)*0.9;
+  var elw=lw*(1+wDot*(1-sqL)*1.1), elwR=lw*(1+wDot*(1-sqR)*1.1);
+  glow(function(){poly(eye,fxo-ex,ey, 1,esy,U);},elw,col,1);
+  glow(function(){poly(eyeR,fxo+ex,ey,-1,esy,U);},elwR,col,1);
+  if(wRing>0.05){                                   /* pupils inside the wide eyes */
+    ctx.fillStyle=col; ctx.globalAlpha=wRing*(1-Math.max(sqL,sqR));
+    ctx.beginPath(); ctx.arc(fxo-ex+lat*U*0.05,ey,U*0.035,0,Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(fxo+ex+lat*U*0.05,ey,U*0.035,0,Math.PI*2); ctx.fill();
+    ctx.globalAlpha=1;
+  }
+
+  var mouth=blend([[MOUTH.omega,mOm],[MOUTH.smile,mSm],[MOUTH.tri,mTri],[MOUTH.o,mO],[MOUTH.wavy,mWv]]);
+  var my=U*0.2;
+  if(mTri+mO>0.05){ ctx.fillStyle=col; ctx.globalAlpha=0.16*(mTri+mO); poly(mouth,fxo,my,1,1,U); ctx.fill(); ctx.globalAlpha=1; }
+  glow(function(){poly(mouth,fxo,my,1,1,U);},lw,col,1);
+
+  /* /// blush */
+  var blush=clamp(0.25+wArc*0.6+joy*0.8+ie*0.6-sleepy*0.2,0,1);
   for(var s=-1;s<=1;s+=2){
-    if(open<0.1){
-      ctx.strokeStyle='#3a2a10'; ctx.lineWidth=R*0.035;
-      ctx.beginPath(); ctx.arc(s*ex,ey-R*0.02,erx*0.8,0.15*Math.PI,0.85*Math.PI); ctx.stroke();
-    }else{
-      ctx.save();
-      ctx.beginPath(); ctx.ellipse(s*ex,ey,erx,ery,0,0,Math.PI*2);
-      ctx.fillStyle='#fff'; ctx.fill(); ctx.clip();
-      ctx.fillStyle='#22160a';
-      ctx.beginPath(); ctx.arc(s*ex+px,ey+py,pr,0,Math.PI*2); ctx.fill();
-      ctx.fillStyle='#fff';
-      ctx.beginPath(); ctx.arc(s*ex+px-pr*0.35,ey+py-pr*0.35,pr*0.3,0,Math.PI*2); ctx.fill();
-      ctx.restore();
+    for(var q=-1;q<=1;q++){
+      (function(bx){
+        glow(function(){ctx.beginPath();ctx.moveTo(bx+U*0.025,U*0.1);ctx.lineTo(bx-U*0.025,U*0.19);},lw*0.5,pink,blush*0.85);
+      })(fxo+s*U*0.68+q*U*0.07);
     }
   }
 
-  /* eyebrows: rise with speed, tilt worried in hard turns and braking */
-  var worry=clamp(Math.abs(lat)*0.7+brake*0.8+ss(0.8,1,e)*0.6,0,1);
-  var by=ey-R*0.25*Math.max(open,0.35)-R*(0.1+0.1*e);
-  ctx.strokeStyle='#3a2a10'; ctx.lineWidth=R*0.045;
-  for(s=-1;s<=1;s+=2){
-    ctx.beginPath();
-    ctx.moveTo(s*(ex-erx*0.9), by-worry*R*0.09);
-    ctx.quadraticCurveTo(s*ex, by-R*0.05, s*(ex+erx*0.9), by+worry*R*0.05);
-    ctx.stroke();
-  }
-
-  /* mouth: closed smile -> open grin -> round "whoa" */
-  var round=clamp(ss(0.7,0.95,e)+ss(0.6,1,Math.abs(lat))*0.8,0,1);
-  var mw=R*lerp(0.46,0.22,round), my=R*0.4, mx=lat*R*0.06;
-  var y0=-smile*R*0.09;
-  var upC=lerp(R*0.02+smile*R*0.1, -openM*R*0.32, round);
-  var loC=smile*R*0.26+openM*R*lerp(0.7,0.62,round);
-  ctx.save(); ctx.translate(mx,my);
-  if(openM<0.06 && round<0.2){
-    ctx.strokeStyle='#5a1a2b'; ctx.lineWidth=R*0.045;
-    ctx.beginPath(); ctx.moveTo(-mw,y0); ctx.quadraticCurveTo(0,loC,mw,y0); ctx.stroke();
-  }else{
-    ctx.beginPath();
-    ctx.moveTo(-mw,y0); ctx.quadraticCurveTo(0,upC,mw,y0); ctx.quadraticCurveTo(0,loC,-mw,y0);
-    ctx.closePath();
-    ctx.fillStyle='#5a1a2b'; ctx.fill();
-    ctx.save(); ctx.clip();
-    ctx.fillStyle='#ff6b81';
-    ctx.beginPath(); ctx.ellipse(0,(y0+loC)/2+R*0.06,mw*0.6,R*0.1,0,0,Math.PI*2); ctx.fill();
-    if(brake>0.6){ ctx.fillStyle='#fff'; ctx.fillRect(-mw,Math.min(y0,(y0+upC)/2)-R*0.01,mw*2,R*0.06); }
-    ctx.restore();
-  }
-  ctx.restore();
-
-  /* sweat drop when it gets intense */
-  var sweat=clamp(ss(0.82,1,e)+ss(0.75,1,Math.abs(lat))+ss(0.6,1,brake),0,1);
-  if(sweat>0.02){
-    var dy=((now/900)%1)*R*0.25;
-    ctx.globalAlpha=sweat;
-    ctx.fillStyle='#8fd3ff';
-    ctx.beginPath();
-    ctx.moveTo(R*0.74,-R*0.62+dy);
-    ctx.quadraticCurveTo(R*0.86,-R*0.42+dy,R*0.74,-R*0.38+dy);
-    ctx.quadraticCurveTo(R*0.62,-R*0.42+dy,R*0.74,-R*0.62+dy);
-    ctx.fill();
-    ctx.globalAlpha=1;
-  }
-  ctx.restore();
-
-  /* Zzz when asleep */
-  if(sleepy>0.6){
-    ctx.fillStyle='rgba(255,255,255,'+(sleepy-0.6)*2+')';
-    ctx.textAlign='center';
-    for(var z=0;z<3;z++){
-      var ph=((now/2600)+z/3)%1;
-      ctx.globalAlpha=(sleepy-0.6)*2.5*(1-ph);
-      ctx.font='700 '+Math.round(R*(0.14+ph*0.16))+'px sans-serif';
-      ctx.fillText('z',cx+R*(0.8+ph*0.45),cy-R*(0.75+ph*0.6));
+  /* ; sweat */
+  var sweat=clamp(stress+c*0.9,0,1);
+  if(sweat>0.03){
+    var dy=((t*1.1)%1)*U*0.16;
+    for(var w2=0;w2<2;w2++){
+      (function(sx,sy0){
+        glow(function(){ctx.beginPath();ctx.moveTo(sx,sy0+dy);ctx.quadraticCurveTo(sx+U*0.06,sy0+dy+U*0.12,sx,sy0+dy+U*0.13);
+          ctx.quadraticCurveTo(sx-U*0.06,sy0+dy+U*0.12,sx,sy0+dy);},lw*0.55,'hsl(195,95%,75%)',sweat*(1-((t*1.1)%1)*0.6));
+      })(px-U*0.2+w2*U*0.14, -U*0.72+w2*U*0.1);
     }
-    ctx.globalAlpha=1;
   }
 
-  /* smooth the mouth targets */
-  var sT=lerp(lerp(0.45,1,ss(0,0.25,e)),-0.7,brake); sT=lerp(sT,0.25,sleepy);
-  var oT=clamp(Math.pow(e,1.2)*0.9+Math.abs(lat)*0.35,0,1)*(1-brake*0.6);
-  smile+=(sT-smile)*(1-Math.exp(-dt/0.25));
-  openM+=(oT-openM)*(1-Math.exp(-dt/0.2));
+  /* ✧ sparkles */
+  if(joy>0.03){
+    var sp=[[-0.72,-0.62,0],[0.78,-0.5,1.7],[-0.25,-0.78,3.1]];
+    for(var z=0;z<sp.length;z++){
+      (function(sx,sy,ph2){
+        var r=U*(0.07+0.05*Math.sin(t*5+ph2));
+        glow(function(){ctx.beginPath();
+          ctx.moveTo(sx,sy-r);ctx.quadraticCurveTo(sx,sy,sx+r,sy);ctx.quadraticCurveTo(sx,sy,sx,sy+r);
+          ctx.quadraticCurveTo(sx,sy,sx-r,sy);ctx.quadraticCurveTo(sx,sy,sx,sy-r);},lw*0.5,'#fff',joy*(0.6+0.4*Math.sin(t*5+ph2)));
+      })(sp[z][0]*U*1.3,sp[z][1]*U,sp[z][2]);
+    }
+  }
+  ctx.restore();
+
+  /* z z Z when asleep */
+  if(sleepy>0.5){
+    for(var n=0;n<3;n++){
+      (function(ph3){
+        var r=U*(0.05+ph3*0.07), zx=cx+U*(1.25+ph3*0.5), zy=cy-U*(0.75+ph3*0.5);
+        glow(function(){ctx.beginPath();ctx.moveTo(zx-r,zy-r);ctx.lineTo(zx+r,zy-r);ctx.lineTo(zx-r,zy+r);ctx.lineTo(zx+r,zy+r);},
+          lw*0.55,col,(sleepy-0.5)*2*(1-ph3));
+      })(((t/2.8)+n/3)%1);
+    }
+  }
+
+  /* mood word */
+  var mood;
+  if(sleepy>0.5) mood='nemui…';
+  else if(brake>0.55) mood='kowai!!';
+  else if(stress>0.55) mood='uwaaa~';
+  else if(c>0.5) mood='hayai!!';
+  else if(b>0.5) mood='waku waku';
+  else if(a>0.5) mood='nonbiri~';
+  else mood='matteru…';
+  if(mood!==shownMood){ shownMood=mood; elMood.textContent=mood; }
 }
 
 var last=performance.now();
@@ -345,6 +400,12 @@ function frame(now){
   blinkIn-=dt;
   if(blinkIn<=0){ blink=1; blinkIn=2.5+Math.random()*3.5; }
   blink=Math.max(0,blink-dt*7);
+
+  if(idleT>0) idleT=Math.max(0,idleT-dt);
+  else{
+    idleIn-=dt;
+    if(idleIn<=0){ idleType=Math.floor(Math.random()*3); idleT=idleDur; idleIn=6+Math.random()*8; }
+  }
 
   draw(dt,now);
 
