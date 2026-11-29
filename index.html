@@ -293,46 +293,91 @@ function pline(c2,pts,ox,oy,sx,sy,U){
   }
 }
 
-/* ---------- "Me": pixel portrait made from a selfie, with live eyes, brows and mouth ---------- */
-var ME_BASE=["............................","...............#............","...........###.###..........",".........#####..####........",".......##############.......","......################......",".....##################.....","....####################....","....####################....","...######################...","...######################...","..#########.......########..","..########..........######..","..#######............#####..",".#######..............#####.",".#######..............#####.",".#####.................####.",".####...................###.",".####...................####","####....................####","####.....................###","####.....................###","###......................###","###......................###","###......................###","##.......................###","##.......................###",".#.......................##.",".##......................##.",".#.......................##.",".##......................##.",".###.......#............###.","..##.........####.......##..","..##....................##..","..##...................###..","...#...................##...","...##..................##...","....#..................#....","....##................##....",".....#................#.....","....................#.......",".......#...........#........","..................##........",".........##.....###.........",".............###............","............................"];
-var ME_EYE={
-  open:[".###.","##.##",".###."], wide:[".###.","#...#","#.#.#","#...#",".###."],
-  happy:[".###.","#...#"], closed:["#####"], squeeze:["##...","..###","##..."]
-};
-var ME_BROW={flat:["#####"], worried:["...##","###.."]};
-var ME_MOUTH={
-  neutral:["########"], short:["..####.."], smile:["#......#",".######."],
-  grin:["########","#......#",".######."], o:["..##..",".#..#.",".#..#.","..##.."], wavy:[".##..##.","#..##..#"]
-};
-function spr(c2,rowsA,x,y,flip,skip){
-  for(var r=0;r<rowsA.length;r++){
-    var row=rowsA[r], L=row.length;
-    for(var k=0;k<L;k++){
-      var ch=row.charAt(flip?L-1-k:k);
-      if(ch==='#' && !(skip && skip[0]===k && skip[1]===r)) c2.fillRect(x+k,y+r,1,1);
-    }
-  }
+/* ---------- "Me": real photos of me that cross-fade between moods ---------- */
+/* photos live in me/<mood>.webp, cut out on a clear background and lined up on the eyes.
+   smile and sleepy are optional: until those files exist the face falls back to the photos it has */
+var ME_MOODS=['normal','smile','happy','surprised','scared','sleepy'], ME={}, meAsked=false;
+var meNow='normal', mePrev='normal', meFade=1, meHeld=0, meDim=0, meLean=0;
+function loadMe(){
+  meAsked=true;
+  ME_MOODS.forEach(function(n){
+    var im=new Image(), o={im:im,ok:false};
+    im.onload=function(){ o.ok=true; };
+    ME[n]=o; im.src='me/'+n+'.webp';
+  });
 }
-function drawMe(c2,x0,y0,st){
-  spr(c2,ME_BASE,x0,y0,false);
-  var eyeY={open:22,wide:21,happy:22,closed:23,squeeze:22};
-  /* brows */
-  var by=y0+(st.raise?19:20);
-  spr(c2,ME_BROW[st.brow],x0+7,by,false);
-  spr(c2,ME_BROW[st.brow],x0+16,by,true);
-  /* eyes: the dark pupil pixel follows the turn */
-  function eye(kind,x,flip){
-    var e2=ME_EYE[kind], yy=y0+eyeY[kind];
-    if(kind==='open'){ spr(c2,[".###.","#####",".###."],x,yy,false,[2+st.look,1]); }
-    else if(kind==='wide'){ spr(c2,e2,x,yy,false); c2.clearRect(x+2+st.look,yy+2,1,1); c2.fillRect(x+2,yy+2,1,1); c2.clearRect(x+2,yy+2,1,1); c2.fillRect(x+2+st.look,yy+2,1,1); }
-    else spr(c2,e2,x,yy,flip);
+function mePick(n){                              /* nearest photo we actually have */
+  if(ME[n].ok) return n;
+  if(n==='smile' && ME.happy.ok) return 'happy';
+  return 'normal';
+}
+function drawMe(dt,now){
+  if(!meAsked) loadMe();
+  var e=clamp(cur.v/34,0,1);                 // 0..1, tops out around 76 mph
+  var lat=clamp(cur.lat/0.45,-1,1);          // -1..1 turn strength
+  var brake=clamp(-cur.lon/0.3,0,1);
+  var accel=clamp(cur.lon/0.3,0,1);
+  var sleepy=ss(8,18,stopped);
+  var stress=Math.max(brake,ss(0.6,1,Math.abs(lat)));
+  var a=ss(0.02,0.15,e), b=ss(0.45,0.6,e), c=ss(0.8,0.93,e);
+  var t=now/1000;
+
+  /* which photo */
+  var want='normal';
+  if(sleepy>0.5) want='sleepy';
+  else if(jolt>0.4) want='surprised';
+  else if(stress>0.55) want='scared';
+  else if(c>0.5) want='surprised';
+  else if(b>0.5) want='happy';
+  else if(a>0.5) want='smile';
+  else if(idleT>0 && idleType!==1 && ME.smile.ok) want='smile';   // a little smile now and then while waiting
+  want=mePick(want);
+  meHeld+=dt;
+  if(want!==meNow && (meHeld>0.45 || jolt>0.4)){ mePrev=meNow; meNow=want; meFade=0; meHeld=0; }
+  meFade=Math.min(1,meFade+dt/0.28);
+  var dimTo=sleepy>0.5?(ME.sleepy.ok?0.45:1):0;      // lights down while dozing
+  meDim+=(dimTo-meDim)*(1-Math.exp(-dt/0.8));
+  meLean+=(lat-meLean)*(1-Math.exp(-dt/0.35));
+
+  /* backdrop: a soft light behind the head that warms up with speed */
+  var sz=Math.min(H*0.98,W*0.95), x0=(W-sz)/2, y0=(H-sz)*(W>H?1:0.5);
+  var hx=x0+sz*0.52, hy=y0+sz*0.36;
+  var hue=lerp(222,335,e*e*0.9)+stress*20, lit=lerp(15,22,e)*(1-meDim*0.6);
+  ctx.setTransform(DPR,0,0,DPR,0,0); ctx.globalAlpha=1;
+  ctx.fillStyle='#06070c'; ctx.fillRect(0,0,W,H);
+  var g=ctx.createRadialGradient(hx,hy,sz*0.1,hx,hy,sz*0.85);
+  g.addColorStop(0,'hsla('+hue+',45%,'+lit+'%,1)');
+  g.addColorStop(1,'hsla('+hue+',45%,'+lit+'%,0)');
+  ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+
+  if(!ME.normal.ok && !ME[meNow].ok) return;
+
+  /* body language: breathe, lean into turns, rock back and forward with the pedals, hop on bumps */
+  var breath=Math.sin(t*(sleepy>0.5?1.1:1.7));
+  var sway=Math.sin(t*0.6)*0.004+Math.sin(t*1.37)*0.003;
+  var buzz=e>0.8?(Math.random()-0.5)*(e-0.8)*sz*0.012:0;
+  var sc=1+breath*0.004+brake*0.05-accel*0.03+e*0.02+jolt*0.03;
+  var rot=meLean*0.075+sway+(sleepy>0.5?0.03*ss(8,18,stopped):0);
+  var px=x0+sz*0.5, py=y0+sz*0.97;              // pivot low in the chest
+  ctx.save();
+  ctx.translate(px+meLean*sz*0.035+buzz, py+breath*sz*0.002-jolt*sz*0.02+meDim*sz*0.012);
+  ctx.rotate(rot); ctx.scale(sc,sc); ctx.translate(-sz*0.5,-sz*0.97);
+  var al=1-meDim*0.5;
+  if(meFade<1 && ME[mePrev].ok){ ctx.globalAlpha=al; ctx.drawImage(ME[mePrev].im,0,0,sz,sz); }
+  if(ME[meNow].ok){ ctx.globalAlpha=al*(meFade<1&&ME[mePrev].ok?meFade*meFade*(3-2*meFade):1); ctx.drawImage(ME[meNow].im,0,0,sz,sz); }
+  ctx.restore(); ctx.globalAlpha=1;
+
+  /* Zzz when dozing */
+  if(sleepy>0.6){
+    ctx.fillStyle='#fff'; ctx.textAlign='center';
+    for(var z=0;z<3;z++){
+      var ph=((now/2600)+z/3)%1;
+      ctx.globalAlpha=(sleepy-0.6)*2*(1-ph)*0.8;
+      ctx.font='300 '+Math.round(sz*(0.035+ph*0.04))+'px "Helvetica Neue",Helvetica,Arial,sans-serif';
+      ctx.fillText('z',x0+sz*(0.83+ph*0.1),y0+sz*(0.24-ph*0.16));
+    }
+    ctx.globalAlpha=1; ctx.textAlign='start';
   }
-  eye(st.eyeL,x0+7,false);
-  eye(st.eyeR,x0+16,true);
-  /* mouth */
-  var m=ME_MOUTH[st.mouth], mw=m[0].length;
-  var my={neutral:36,short:36,smile:35,grin:35,o:34,wavy:35}[st.mouth];
-  spr(c2,m,x0+15-Math.ceil(mw/2),y0+my,false);
 }
 
 /* black and white pixel face: drawn tiny, then blown up one square per pixel */
@@ -363,9 +408,7 @@ function draw(dt,now){
   mOm*=1-grin; mTri*=1-grin; mO*=1-grin; mWv*=1-grin; mSm=mSm*(1-grin)+grin;
 
   /* pixel grid */
-  var isMe=SKINS[skin]==='me';
   var GW=80, GH=Math.max(24,Math.round(GW*H/W));
-  if(isMe){ GH=54; GW=Math.max(40,Math.round(GH*W/H)); }
   var cell=Math.min(W/GW,H/GH), ox=(W-cell*GW)/2, oy=(H-cell*GH)/2, gapP=Math.max(1,cell*0.14);
   if(pc.width!==GW||pc.height!==GH){ pc.width=GW; pc.height=GH; }
   var key=W+'x'+H+'x'+GW+'x'+GH+'x'+DPR, x, y;
@@ -384,24 +427,8 @@ function draw(dt,now){
   /* face, moved in whole pixels */
   var bobP=0;
   c2.save();
-  c2.translate(gx+(isMe?Math.round(lat*2):Math.round(-lat*Up*0.1)), gy+bobP-Math.round(jolt*3)+Math.round(sleepy*1.5));
-  if(!isMe) c2.rotate(lat*0.15+sleepy*0.05);
-  if(isMe){
-    var st={eyeL:'open',eyeR:'open',brow:'flat',raise:false,mouth:'neutral',look:0};
-    if(sleepy>0.5){ st.eyeL=st.eyeR='closed'; st.mouth='short'; }
-    else if(jolt>0.4){ st.eyeL=st.eyeR='wide'; st.raise=true; st.mouth='o'; }
-    else if(stress>0.55){ st.eyeL=st.eyeR='squeeze'; st.brow='worried'; st.mouth='wavy'; }
-    else if(c>0.5){ st.eyeL=st.eyeR='wide'; st.raise=true; st.mouth='o'; }
-    else if(b>0.5){ st.eyeL=st.eyeR='happy'; st.raise=true; st.mouth='grin'; }
-    else if(a>0.5){ st.eyeL=st.eyeR='happy'; st.mouth='smile'; }
-    if(sleepy<=0.5 && jolt<=0.4 && stress<=0.55 && ie>0.5){
-      if(idleType===0){ st.eyeR='closed'; st.mouth='smile'; }
-      else if(idleType===2){ st.eyeL=st.eyeR='happy'; st.mouth='smile'; }
-    }
-    if(blink>0.3){ if(st.eyeL==='open'||st.eyeL==='wide') st.eyeL='closed'; if(st.eyeR==='open'||st.eyeR==='wide') st.eyeR='closed'; }
-    st.look=Math.max(-1,Math.min(1,Math.round(lat*1.6+lookX*6)));
-    drawMe(c2,-14,-23,st);
-  }else{
+  c2.translate(gx+Math.round(-lat*Up*0.1), gy+bobP-Math.round(jolt*3)+Math.round(sleepy*1.5));
+  c2.rotate(lat*0.15+sleepy*0.05);
   var fxo=Math.round((lat*0.18+lookX)*Up), ex=Up*0.44, ey=-Up*0.13;
   var eyeL=blend([[EYE.dot,wDot*(1-sqL)],[EYE.arc,wArc*(1-sqL)+sqL],[EYE.gt,wGt*(1-sqL)],[EYE.ring,wRing*(1-sqL)],[EYE.flat,wFlat*(1-sqL)]]);
   var eyeR=blend([[EYE.dot,wDot*(1-sqR)],[EYE.arc,wArc*(1-sqR)+sqR],[EYE.gt,wGt*(1-sqR)],[EYE.ring,wRing*(1-sqR)],[EYE.flat,wFlat*(1-sqR)]]);
@@ -426,7 +453,6 @@ function draw(dt,now){
         c2.beginPath(); c2.moveTo(bx+1.2,Up*0.1); c2.lineTo(bx-1.2,Up*0.1+3); c2.stroke();
       }
     }
-  }
   }
   /* sparkles */
   if(false){
@@ -703,8 +729,12 @@ function frame(now){
   }
 
   jolt=Math.max(0,jolt-dt*1.6);
-  if(SKINS[skin]==='classic'){ drawClassic(dt,now); if(shownMood!==''){ shownMood=''; elMood.textContent=''; }
-  overlay(now); }
+  var sk=SKINS[skin];
+  if(sk==='classic' || sk==='me'){
+    if(sk==='me') drawMe(dt,now); else drawClassic(dt,now);
+    if(shownMood!==''){ shownMood=''; elMood.textContent=''; }
+    overlay(now);
+  }
   else draw(dt,now);
 
   var sv=Math.round(cur.v*(useMph?2.23694:3.6));
