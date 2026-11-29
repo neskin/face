@@ -173,7 +173,7 @@ function onPos(p){
     tgt.v=v; tgt.lat=lat; tgt.lon=lon;
     elStatus.textContent='GPS ±'+Math.round(c.accuracy||0)+'m · fix every '+fixIv.toFixed(1)+'s · speed '+(vG===null?'calc':'gps')+
       ' · hdg '+(hTrk===null?'--':Math.round(hTrk)+'°')+' (gps '+(hG===null?'none':Math.round(hG)+'°')+')'+
-      ' · turn '+(rate>=0?'R ':'L ')+Math.abs(Math.round(rate))+'°/s'+(motionOk?' · motion sensor on':' · no motion sensor');
+      ' · turn '+(rate>=0?'R ':'L ')+Math.abs(Math.round(rate))+'°/s'+(motionOk?' · motion sensor on':'');
   }
 }
 function onErr(e){
