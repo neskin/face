@@ -295,8 +295,9 @@ function pline(c2,pts,ox,oy,sx,sy,U){
 
 /* ---------- "Me": real photos of me that cross-fade between moods ---------- */
 /* photos live in me/<mood>.webp, cut out on a clear background and lined up on the eyes.
-   smile and sleepy are optional: until those files exist the face falls back to the photos it has */
-var ME_MOODS=['normal','smile','happy','surprised','scared','sleepy'], ME={}, meAsked=false;
+   smile, sleepy and blink are optional: without them the face falls back to the photos it has.
+   blink is just the closed eyelids of the sleepy photo; it sits exactly over the smile photo */
+var ME_MOODS=['normal','smile','happy','surprised','scared','sleepy','blink'], ME={}, meAsked=false;
 var meNow='normal', mePrev='normal', meFade=1, meHeld=0, meDim=0, meLean=0;
 function loadMe(){
   meAsked=true;
@@ -365,6 +366,7 @@ function drawMe(dt,now){
   var al=1-meDim*0.5;
   if(meFade<1 && ME[mePrev].ok){ ctx.globalAlpha=al; ctx.drawImage(ME[mePrev].im,0,0,sz,sz); }
   if(ME[meNow].ok){ ctx.globalAlpha=al*(meFade<1&&ME[mePrev].ok?meFade*meFade*(3-2*meFade):1); ctx.drawImage(ME[meNow].im,0,0,sz,sz); }
+  if(meNow==='smile' && meFade>=1 && blink>0 && ME.blink.ok){ ctx.globalAlpha=al*Math.min(1,blink*1.6); ctx.drawImage(ME.blink.im,0,0,sz,sz); }
   ctx.restore(); ctx.globalAlpha=1;
 
   /* Zzz when dozing */
